@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: urbanra_app
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: urbanra_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://urbanra_app@localhost:5432/urbanra_test?schema=public
+      TEST_DATABASE_URL: postgresql://urbanra_app@localhost:5432/urbanra_test?schema=public
+      SESSION_SECRET: ci-only-session-secret-32-chars-minimum-0001
+      PAYMENT_WEBHOOK_SECRET: ci-only-payment-webhook-32-chars-minimum-0002
+      CARRIER_WEBHOOK_SECRET: ci-only-carrier-webhook-32-chars-minimum-0003
+      MFA_ENCRYPTION_KEY: ci-only-mfa-encryption-key-32-chars-min-0004
+      ORDER_TOKEN_SECRET: ci-only-order-token-secret-32-chars-min-0005
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:generate
+      - run: pnpm db:push
+      - run: pnpm scan:secrets
+      - run: pnpm typecheck
+      - run: ESLINT_USE_FLAT_CONFIG=false pnpm lint
+      - run: pnpm test
+      - run: pnpm build
